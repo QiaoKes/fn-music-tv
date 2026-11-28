@@ -80,8 +80,39 @@ class TrimMusicApi(
     suspend fun albumTracks(guid: String, page: Int, size: Int = 50): SortedPageListDto<TrackDto> =
         get("track/album-detail/list", "albumGUID" to guid, "page" to page, "size" to size, "sort" to "trackNo,asc")
 
+    /**
+     * 风格分页列表。端点与参数名来自官方 APK（Flutter）逆推 + 真实 NAS 实测（2026-11-06，
+     * 见 `origin/analysis/fn_genre_folder_probe2.py`）。
+     */
+    suspend fun genres(page: Int, size: Int = 50): SortedPageListDto<GenreDto> =
+        get("genre/list", "page" to page, "size" to size, "sort" to GENRE_SORT)
+
+    suspend fun genre(guid: String): GenreDto = get("genre/detail", "guid" to guid)
+
+    /**
+     * 某一风格下的歌曲分页。实测服务端只接受默认排序 `createdAt,desc`（其它 sort 键被忽略），
+     * 因此这里固定为默认值，保证响应 `sort` 与队列分页契约一致。
+     */
+    suspend fun genreTracks(guid: String, page: Int, size: Int = 50): SortedPageListDto<TrackDto> =
+        get(
+            "track/genre-detail/list",
+            "genreGUID" to guid,
+            "page" to page,
+            "size" to size,
+            "sort" to GENRE_TRACKS_SORT,
+        )
+
     suspend fun allTracks(page: Int, size: Int = 50): SortedPageListDto<TrackDto> =
         get("track/list", "page" to page, "size" to size, "sort" to "createdAt,desc")
+
+    suspend fun searchTracks(keyword: String, page: Int, size: Int = 50): SortedPageListDto<TrackDto> =
+        get("search/track", KEYWORD_PARAM to keyword, "page" to page, "size" to size, "sort" to SEARCH_SORT)
+
+    suspend fun searchArtists(keyword: String, page: Int, size: Int = 50): SortedPageListDto<ArtistDto> =
+        get("search/artist", KEYWORD_PARAM to keyword, "page" to page, "size" to size, "sort" to SEARCH_SORT)
+
+    suspend fun searchAlbums(keyword: String, page: Int, size: Int = 50): SortedPageListDto<AlbumDto> =
+        get("search/album", KEYWORD_PARAM to keyword, "page" to page, "size" to size, "sort" to SEARCH_SORT)
 
     suspend fun favoriteTracks(page: Int, size: Int = 50): PageListDto<TrackDto> =
         get("favorite-track/list", "page" to page, "size" to size, "sort" to "favoriteAt,desc")
@@ -263,6 +294,25 @@ class TrimMusicApi(
 
     companion object {
         private const val MAX_RELAY_REDIRECTS = 5
+
+        /**
+         * Search keyword query parameter name. Verified against a live NAS (2026-10-31):
+         * `search/track`, `search/artist` and `search/album` filter by `q`; the values verified via
+         * `q` — the change is centralized here on purpose.
+         */
+        const val KEYWORD_PARAM: String = "q"
+
+        /** Relevance ordering for search endpoints; swap here if the server expects a different sort key. */
+        const val SEARCH_SORT: String = "createdAt,desc"
+
+        /** Genre list ordering, verified against a live NAS (2026-11-06): `genre/list` honors `name,asc`. */
+        const val GENRE_SORT: String = "name,asc"
+
+        /**
+         * `track/genre-detail/list` sort, verified against a live NAS (2026-11-06): the server
+         * echoes `createdAt,desc` regardless of requested key, so keep the default explicit.
+         */
+        const val GENRE_TRACKS_SORT: String = "createdAt,desc"
 
         fun client(): OkHttpClient = OkHttpClient.Builder()
             .followRedirects(false)
